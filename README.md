@@ -17,7 +17,9 @@ Languages: English, German, Spanish, French, Italian, Portuguese, Korean, Chines
 ## Requirements
 
 - A Home Assistant installation with add-ons, such as Home Assistant OS.
-- A 64-bit Intel or AMD processor (`amd64`) with AVX2: most Intel processors since 2013 and AMD since 2015. ARM boards such as the Raspberry Pi are not supported yet.
+- One of these processors:
+  - **Intel or AMD**, 64-bit (`amd64`) with AVX2: most Intel processors since 2013 and AMD since 2015.
+  - **ARM**, 64-bit (`aarch64`), **experimental**: tested only under emulation so far, not on a real board. A Raspberry Pi 5 has the instructions that make NeuTTS fast. A Raspberry Pi 4, Home Assistant Green or similar does not, and may be too slow for voice replies.
 - A free [Hugging Face](https://huggingface.co) account, because Neuphonic asks everyone to accept the model's terms.
 
 ## Install
@@ -25,7 +27,7 @@ Languages: English, German, Spanish, French, Italian, Portuguese, Korean, Chines
 [![Add this repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fal-faheem%2Fha-neutts)
 
 1. Use the button above, or add `https://github.com/al-faheem/ha-neutts` under **Settings → Add-ons → Add-on store → ⋮ → Repositories**.
-2. Install **NeuTTS**. Your machine compiles the speech engine during installation, which takes about 5 minutes on an Intel N100.
+2. Install **NeuTTS**. Your machine compiles the speech engine during installation, which takes about 5 minutes on an Intel N100 and longer on slower boards.
 3. Accept the terms on the [model's page](https://huggingface.co/neuphonic/neutts-mini-1), then create a [token](https://huggingface.co/settings/tokens) with read access.
 4. Put the token in the add-on's `hf_token` option and start the add-on. It downloads the model (79 MB) once.
 5. Open **Settings → Devices & services**. NeuTTS appears there as discovered; select **Add**.

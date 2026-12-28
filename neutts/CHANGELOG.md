@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- Experimental support for 64-bit ARM (`aarch64`), such as the Raspberry Pi 5. Tested under emulation only; reports from real boards are welcome.
+
 ## 0.3.0
 
 First public release.

@@ -1,10 +1,11 @@
 name: "NeuTTS"
-version: "0.3.0"
+version: "0.4.0"
 slug: "neutts"
 url: "https://github.com/al-faheem/ha-neutts"
 description: "Wyoming text-to-speech on the CPU with Neuphonic's NeuTTS Mini 1: 9 languages, 22 voices, streaming"
 arch:
   - amd64
+  - aarch64
 init: false
 boot: auto
 startup: application

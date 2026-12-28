@@ -67,6 +67,7 @@ The Wyoming port is not published by default. To use the add-on from outside Hom
 ## Troubleshooting
 
 - **The log says the model needs your Hugging Face account, or the token is not accepted:** repeat steps 1 and 2 of the setup with the same account, then restart the add-on.
-- **The installation fails, or the log shows "Illegal instruction":** the processor may not have AVX2, which the engine needs.
+- **The installation fails, or the log shows "Illegal instruction":** an Intel or AMD processor needs AVX2. On ARM, reinstall the add-on if you moved your installation to another board, because the engine is built for the processor it is installed on.
 - **A voice is missing in Home Assistant:** reload the NeuTTS entry under **Settings → Devices & services → Wyoming Protocol**. For your own voices, also look for a warning in the add-on log.
+- **Speech starts late or stutters:** the processor may be too slow, which is likely on ARM boards older than the Raspberry Pi 5. The log shows how long each sentence took and how much audio it gave.
 - **Numbers or words sound wrong:** check that the voice's language is the language of the text.
