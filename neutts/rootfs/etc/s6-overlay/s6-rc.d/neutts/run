@@ -1,0 +1,5 @@
+#!/command/with-contenv bashio
+# the engine's usage reports are compiled out as well
+export NEUTTS_TELEMETRY=0 DO_NOT_TRACK=1
+cd /app
+exec python3 -u server.py --uri tcp://0.0.0.0:10221

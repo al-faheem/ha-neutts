@@ -1,0 +1,12 @@
+#!/command/with-contenv bashio
+# Tell Home Assistant about the server once it is listening. The first start downloads the model before that.
+until (exec 3<>/dev/tcp/127.0.0.1/10221) 2>/dev/null; do
+    sleep 2
+done
+config=$(bashio::var.json uri "tcp://$(hostname):10221")
+if bashio::discovery "wyoming" "${config}" > /dev/null; then
+    bashio::log.info "Sent discovery information to Home Assistant"
+else
+    bashio::log.warning "Discovery failed; add the Wyoming integration by hand (host $(hostname), port 10221)"
+fi
+exec sleep infinity

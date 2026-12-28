@@ -1,0 +1,22 @@
+configuration:
+  hf_token:
+    name: Hugging Face token
+    description: Needed once, to download the model. Accept the terms at huggingface.co/neuphonic/neutts-mini-1 first, then create a token with read access.
+  default_voice:
+    name: Default voice
+    description: Used when a request names neither a voice nor a language. Voice assistants use the voice you pick in their settings.
+  british_english:
+    name: British English
+    description: Read numbers, dates and times in English the British way. The accent does not change.
+  japanese:
+    name: Japanese
+    description: Add the Japanese voices. Downloads a dictionary of 107 MB.
+  threads:
+    name: Threads
+    description: CPU threads used while speaking.
+  loudness_db:
+    name: Loudness
+    description: Evens out the loudness of the voices, in dB. Lower is quieter; 0 leaves them as they are.
+  log_text:
+    name: Log spoken text
+    description: Write what is said to the add-on log. Useful while testing.
