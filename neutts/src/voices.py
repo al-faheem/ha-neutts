@@ -2,6 +2,8 @@
 import json
 import logging
 import os
+import re
+import shutil
 from dataclasses import dataclass
 
 log = logging.getLogger("neutts")
@@ -37,10 +39,67 @@ class Voice:
     transcript: str
     description: str
     level: float | None  # None: measure it
+    own: bool = False
 
     @property
     def codes(self) -> list[str]:
         return CODES.get(self.language, [self.language])
+
+
+def describe(name: str, language: str, own: bool) -> str:
+    kind = "custom" if own else "female" if name in FEMALE else "male"
+    return f"{name[:1].upper()}{name[1:]} ({LANGUAGES[language]}, {kind})"
+
+
+def bad_name(name: str, taken) -> str | None:
+    """What is wrong with a name for a new voice, or None. It is also a file name, on a Samba share for some."""
+    if not re.fullmatch(r"\w(?:[\w -]{0,30}\w)?", name):
+        return "Use 1 to 32 letters, digits, spaces, - or _ for the name."
+    if name.lower() in LANGUAGES:
+        return "This is the code of a language. Choose another name."
+    if name.lower() in {n.lower() for n in taken}:
+        return "There is already a voice with this name."
+    return None
+
+
+def _entries(folder: str) -> dict:
+    path = os.path.join(folder, "voices.json")
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        entries = json.load(f)
+    if not isinstance(entries, dict):
+        raise ValueError("not a list of voices")
+    return entries
+
+
+def _write(folder: str, entries: dict) -> None:
+    path = os.path.join(folder, "voices.json")
+    with open(path + ".part", "w", encoding="utf-8") as f:
+        json.dump(entries, f, ensure_ascii=False, indent=2)
+    os.replace(path + ".part", path)
+
+
+def save(folder: str, voice: Voice) -> Voice:
+    """Moves a new voice's file to the user's folder and adds it to voices.json, which the user may also edit."""
+    os.makedirs(folder, exist_ok=True)
+    entries, file = _entries(folder), os.path.join(folder, f"{voice.name}.mtv")
+    shutil.copyfile(voice.file, file)
+    entries[voice.name] = {"language": voice.language, "transcript": voice.transcript}
+    if voice.level is not None:
+        entries[voice.name]["level"] = round(voice.level, 1)
+    _write(folder, entries)
+    os.remove(voice.file)
+    voice.file = file
+    return voice
+
+
+def delete(folder: str, name: str) -> None:
+    entries = _entries(folder)
+    entries.pop(name, None)
+    _write(folder, entries)
+    if os.path.exists(file := os.path.join(folder, f"{name}.mtv")):
+        os.remove(file)
 
 
 def read(folder: str, own: bool) -> list[Voice]:
@@ -57,9 +116,8 @@ def read(folder: str, own: bool) -> list[Voice]:
                 raise ValueError(f"{name}: language must be one of {', '.join(LANGUAGES)}")
             if not os.path.exists(file):
                 raise ValueError(f"{name}.mtv is missing")
-            kind = "custom" if own else "female" if name in FEMALE else "male"
-            out.append(Voice(name, file, language, v["transcript"], f"{name.capitalize()} ({LANGUAGES[language]}, {kind})",
-                             None if own else LEVEL.get(name)))
+            out.append(Voice(name, file, language, v["transcript"], describe(name, language, own),
+                             v.get("level") if own else LEVEL.get(name), own))
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as err:
         if not own:
             raise

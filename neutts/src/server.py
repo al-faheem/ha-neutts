@@ -4,7 +4,6 @@ import asyncio
 import json
 import logging
 import os
-import threading
 import time
 
 import numpy as np
@@ -16,6 +15,7 @@ from wyoming.tts import Synthesize, SynthesizeChunk, SynthesizeStart, Synthesize
 
 import models
 import voices
+import web
 from neutts import RATE, NeuTTS
 from text import SPOKEN, clean, pieces, split
 
@@ -30,35 +30,54 @@ def level(audio) -> float | None:
     return float(20 * np.log10(np.sqrt(np.mean(loud ** 2)))) if len(loud) else None
 
 
+DRAFT = " draft"  # a voice being tried on the page; Home Assistant is not told about it
+
+
 class Speaker:
     def __init__(self, tts: NeuTTS, found: dict, options: dict):
         self.tts, self.voices, self.gain = tts, {}, {}
         self.english = "en-GB" if options.get("british_english") else "en"
         self.log_text = bool(options.get("log_text"))
-        target = float(options.get("loudness_db", -16))
+        self.target = float(options.get("loudness_db", -16))
         for v in found.values():
             try:
-                tts.add_voice(v.name, v.file, v.transcript, v.language)
-                # one fixed gain per voice, since a sentence is already playing before its loudness is known
-                db = v.level if v.level is not None else level(tts.synth(voices.SAMPLE[v.language], v.name, v.language))
+                self.open(v.name, v)
             except RuntimeError as err:
                 log.warning("voice %s left out: %s", v.name, err)
                 continue
             self.voices[v.name] = v
-            self.gain[v.name] = 1.0 if target >= 0 or db is None else float(10 ** (min(target - db, 18) / 20))
         if not self.voices:
             raise SystemExit("no usable voices")
-        wanted = str(options.get("default_voice") or "amelia").strip().lower()
-        self.default = next((n for n in self.voices if n.lower() == wanted), None)
-        if self.default is None:
-            self.default = next(iter(self.voices))
-            log.warning("default_voice %r does not exist; using %s", wanted, self.default)
+        self.wanted = str(options.get("default_voice") or "amelia").strip().lower()
+        if self.default.lower() != self.wanted:
+            log.warning("default_voice %r does not exist; using %s", self.wanted, self.default)
+
+    @property
+    def default(self) -> str:
+        return next((n for n in self.voices if n.lower() == self.wanted), None) or next(iter(self.voices))
+
+    def open(self, key: str, v: voices.Voice) -> None:
+        self.tts.add_voice(key, v.file, v.transcript, v.language)
+        # one fixed gain per voice, since a sentence is already playing before its loudness is known
+        if v.level is None:
+            v.level = level(self.tts.synth(voices.SAMPLE[v.language], key, v.language))
+        self.gain[key] = 1.0 if self.target >= 0 or v.level is None else float(10 ** (min(self.target - v.level, 18) / 20))
+
+    def keep_draft(self, v: voices.Voice) -> None:
+        self.tts.rename_voice(DRAFT, v.name)
+        self.gain[v.name] = self.gain.pop(DRAFT)
+        self.voices[v.name] = v
+
+    def remove(self, name: str) -> None:
+        """It may still be speaking for somebody: those requests go on with the default voice."""
+        self.voices.pop(name, None)
+        self.tts.remove_voice(name)
 
     def language(self, voice: str) -> str:
-        return self.voices[voice].language
+        return self.voices.get(voice, self.voices[self.default]).language
 
-    def stream(self, text, voice, on_audio) -> None:
-        language = self.language(voice)
+    def stream(self, text, voice, on_audio, language=None) -> None:
+        language = language or self.language(voice)
         self.tts.stream(text, voice, on_audio, self.english if language == "en" else language)
 
     def pcm(self, audio, voice) -> bytes:
@@ -125,6 +144,8 @@ class Handler(AsyncEventHandler):
                                     version="2.0.1", voices=found, supports_synthesize_streaming=True)])
 
     async def speak(self, text: str) -> None:
+        if self.voice not in self.speaker.voices:  # deleted since this request began
+            self.voice = self.speaker.default
         for piece in pieces(clean(text), self.speaker.language(self.voice)):
             if SPOKEN.search(piece):
                 await self.speak_piece(piece)
@@ -175,20 +196,29 @@ async def main() -> None:
     ap.add_argument("--uri", default="tcp://0.0.0.0:10221")
     ap.add_argument("--data", default="/data", help="options.json, and the downloaded model")
     ap.add_argument("--config", default="/config", help="the user's own voices, and optionally model files")
+    ap.add_argument("--web-port", type=int, default=8099)
+    ap.add_argument("--web-from", default="172.30.32.2", help="only this address may open the page (Home Assistant's "
+                    "ingress, which checks the login); 'any' for testing")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     with open(os.path.join(args.data, "options.json"), encoding="utf-8") as f:
         options = json.load(f)
-    japanese = bool(options.get("japanese"))
+    japanese, token = bool(options.get("japanese")), (options.get("hf_token") or "").strip()
+    downloads, own = os.path.join(args.data, "models"), os.path.join(args.config, "models")
+    page = web.Page(os.path.join(args.config, "voices"), japanese, lambda: models.find_encoder(downloads, own),
+                    lambda: models.get_encoder(downloads, own, token))
+    await page.start(args.web_port, args.web_from)
     try:
-        folder = models.get(os.path.join(args.data, "models"), os.path.join(args.config, "models"),
-                            (options.get("hf_token") or "").strip(), japanese)
+        folder = await asyncio.to_thread(models.get, downloads, own, token, japanese)
     except models.NeedsUser as err:
-        log.error("%s. Then restart the add-on.", err)
-        threading.Event().wait()  # stay up, so the message is the last thing in the log
+        page.problem = f"{err}. Then restart the add-on."
+        log.error("%s", page.problem)
+        await asyncio.Event().wait()  # stay up, so the message is the last thing in the log
     start = time.perf_counter()
     found = voices.load(os.path.join(HERE, "voices"), os.path.join(args.config, "voices"), japanese)
-    speaker = Speaker(NeuTTS(os.path.join(HERE, "lib"), folder, int(options.get("threads", 3))), found, options)
+    speaker = await asyncio.to_thread(
+        lambda: Speaker(NeuTTS(os.path.join(HERE, "lib"), folder, int(options.get("threads", 3))), found, options))
+    page.speaker = speaker
     log.info("ready in %.1f s on %s, default voice %s, voices: %s", time.perf_counter() - start, args.uri, speaker.default,
              ", ".join(speaker.voices))
     await AsyncServer.from_uri(args.uri).run(lambda *a, **k: Handler(speaker, *a, **k))

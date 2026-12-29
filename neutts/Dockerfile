@@ -39,7 +39,7 @@ RUN apt-get update \
 WORKDIR /app
 RUN python3 -m venv /app/venv
 ENV PATH="/app/venv/bin:$PATH"
-RUN pip3 install --no-cache-dir wyoming==1.8.0 "numpy<2.3"
+RUN pip3 install --no-cache-dir wyoming==1.8.0 "numpy<2.3" "aiohttp>=3.10,<4"
 
 COPY --from=engine /engine/ ./
 COPY src/ .

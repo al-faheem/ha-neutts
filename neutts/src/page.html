@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeuTTS voices</title>
+<link rel="icon" href="data:,">
+<style>
+:root { color-scheme: light dark;
+  --bg: #f4f5f7; --card: #fff; --text: #1b1f24; --soft: #5d6673; --line: #dcdfe4; --accent: #0b7fab; --on-accent: #fff; --bad: #b3261e; --warn: #8a5a00; }
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #111316; --card: #1c1f24; --text: #e6e8eb; --soft: #9aa3af; --line: #343942; --accent: #4db6dd; --on-accent: #06222e; --bad: #ff8a80; --warn: #f0b849; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 Roboto, system-ui, sans-serif; }
+main { max-width: 680px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 1.5rem; font-weight: 500; margin: 0 0 4px; }
+h2 { font-size: 1.15rem; font-weight: 500; margin: 0 0 12px; }
+p { margin: 0 0 12px; }
+.soft { color: var(--soft); font-size: .9rem; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-top: 20px; }
+label, legend { display: block; font-weight: 500; margin: 18px 0 6px; padding: 0; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+fieldset legend { margin-top: 0; }
+input[type=text], select, textarea { width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+textarea { resize: vertical; min-height: 76px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+@media (max-width: 480px) { .pair { grid-template-columns: 1fr; } }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button { font: inherit; font-weight: 500; min-height: 42px; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; }
+button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.bad { color: var(--bad); border-color: var(--bad); }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.check { display: flex; gap: 10px; font-weight: 400; align-items: flex-start; }
+.check input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--accent); }
+canvas { display: block; width: 100%; height: 80px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; margin-top: 12px; }
+.trim { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: center; margin: 10px 0; font-size: .9rem; }
+.trim label { margin: 0; font-weight: 400; }
+.trim input { width: 100%; accent-color: var(--accent); }
+.trim output { font-variant-numeric: tabular-nums; min-width: 4em; text-align: right; }
+.error { color: var(--bad); margin: 12px 0 0; }
+.warn { color: var(--warn); }
+ul { list-style: none; margin: 0; padding: 0; }
+#notes { margin: 0 0 12px; padding-left: 20px; list-style: disc; }
+#list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+#list li:first-child { border-top: 0; }
+#list span { flex: 1 1 110px; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+  <h1>NeuTTS voices</h1>
+  <p class="soft">Copy a voice from a short recording. Everything happens on this machine.</p>
+  <p id="problem" class="error" role="alert" hidden></p>
+
+  <section id="make" hidden>
+    <h2>Make a voice</h2>
+    <form id="form" novalidate>
+      <fieldset>
+        <legend>Recording</legend>
+        <p class="soft">5 to 8 seconds of one person sound best, without music, echo or background noise. The voice copies the pace and mood too.</p>
+        <div class="row">
+          <button type="button" id="choose">Choose a file</button>
+          <button type="button" id="record">Record</button>
+          <input type="file" id="file" accept="audio/*,video/mp4,video/webm" hidden>
+        </div>
+        <p id="norecord" class="soft" hidden style="margin-top:8px">To record here, open Home Assistant over HTTPS.</p>
+        <div id="clip" hidden>
+          <canvas id="wave" aria-hidden="true"></canvas>
+          <div class="trim">
+            <label for="from">Start</label><input type="range" id="from" min="0" step="0.05"><output id="fromout"></output>
+            <label for="to">End</label><input type="range" id="to" min="0" step="0.05"><output id="toout"></output>
+          </div>
+          <div class="row"><button type="button" id="play">Play selection</button><span id="length" class="soft"></span></div>
+        </div>
+      </fieldset>
+      <label for="transcript">What is said in the selection, word for word</label>
+      <textarea id="transcript" maxlength="1000"></textarea>
+      <div class="pair">
+        <div><label for="name">Name</label><input type="text" id="name" maxlength="32" autocomplete="off"></div>
+        <div><label for="language">Language</label><select id="language"></select></div>
+      </div>
+      <label class="check"><input type="checkbox" id="consent"><span>This is my voice, or its owner agreed to this copy.</span></label>
+      <p id="download" class="soft" hidden>The first time, this downloads another 49 MB from Hugging Face.</p>
+      <div class="row" style="margin-top:16px"><button class="main" id="go">Make voice</button><span id="busy" class="soft" role="status"></span></div>
+      <p id="error" class="error" role="alert" hidden></p>
+    </form>
+  </section>
+
+  <section id="result" hidden>
+    <h2 id="made" tabindex="-1"></h2>
+    <div id="noticed" hidden><p class="warn">It works, but a better recording may sound better:</p><ul id="notes"></ul></div>
+    <label for="say">Try it with any sentence</label>
+    <textarea id="say" maxlength="300"></textarea>
+    <div class="row" style="margin-top:12px"><button id="try">Speak</button><button class="main" id="keep">Keep voice</button><button id="discard">Discard</button></div>
+    <p id="resulterror" class="error" role="alert" hidden></p>
+  </section>
+
+  <section id="own" hidden>
+    <h2>Voices</h2>
+    <p id="kept" role="status" hidden></p>
+    <ul id="list"></ul>
+    <p id="listerror" class="error" role="alert" hidden></p>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), RATE = 24000;
+const NOTES = {
+  short: "There are less than 3 seconds of speech.",
+  long: "There are more than 15 seconds of speech, which makes every reply slower.",
+  edge_noise: "There may be a sound just before the first word or after the last one. Move the start or end.",
+  timing: "Some words could not be placed exactly in the recording.",
+  transcript: "The text does not seem to match what is said.",
+  noisy: "There is steady background noise.",
+  phone: "It has the sound quality of a phone call.",
+  echo: "There is a lot of echo.",
+};
+let samples, state, shownDraft = null, polling = null, recorder = null, context = null, playing = null, waiting = false;
+
+// use the colours of the Home Assistant theme around this page
+try {
+  if (parent !== window) {
+    const theme = parent.getComputedStyle(parent.document.documentElement), own = document.documentElement.style;
+    const map = {"--bg": "primary-background-color", "--card": "card-background-color", "--text": "primary-text-color",
+      "--soft": "secondary-text-color", "--line": "divider-color", "--accent": "primary-color", "--on-accent": "text-primary-color", "--bad": "error-color"};
+    for (const [to, from] of Object.entries(map)) { const v = theme.getPropertyValue("--" + from).trim(); if (v) own.setProperty(to, v); }
+    const [r, g, b] = getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g).map(Number);
+    own.colorScheme = r * .3 + g * .6 + b * .1 < 128 ? "dark" : "light";
+    if (own.colorScheme === "dark") own.setProperty("--warn", "#f0b849"); else own.setProperty("--warn", "#8a5a00");
+  }
+} catch (e) { /* the defaults are fine */ }
+
+function show(id, text) { $(id).textContent = text || ""; $(id).hidden = !text; }
+async function api(path, body) {
+  let r;
+  try {
+    r = await fetch("api/" + path, body === undefined ? {} : {method: "POST", body: body instanceof FormData ? body : JSON.stringify(body)});
+  } catch (e) { throw new Error("The add-on does not answer. Is it running?"); }
+  if ((r.headers.get("content-type") || "").startsWith("audio/")) return r.blob();
+  const j = await r.json().catch(() => ({error: "The add-on does not answer. Is it running?"}));
+  if (!r.ok) throw new Error(j.error || "Something went wrong.");
+  return j;
+}
+function stop() { if (playing) { const p = playing; playing = null; p(); } }
+const audio = () => context || (context = new (window.AudioContext || window.webkitAudioContext)({sampleRate: RATE}));
+
+// ---- the recording
+async function load(blob) {
+  show("error"); stop();
+  let buffer;
+  try { buffer = await audio().decodeAudioData(await blob.arrayBuffer()); }
+  catch (e) { return show("error", "This file could not be read as audio. Try an MP3, WAV or M4A file."); }
+  samples = new Float32Array(buffer.length);
+  for (let c = 0; c < buffer.numberOfChannels; c++) buffer.getChannelData(c).forEach((x, i) => { samples[i] += x / buffer.numberOfChannels; });
+  // leave out silence at the ends, but keep a little around the speech
+  let peak = 0; for (const x of samples) peak = Math.max(peak, Math.abs(x));
+  const loud = peak * .03, pad = .15;
+  let a = 0, b = samples.length - 1;
+  while (a < b && Math.abs(samples[a]) < loud) a++;
+  while (b > a && Math.abs(samples[b]) < loud) b--;
+  const end = samples.length / RATE;
+  $("from").max = $("to").max = end;
+  $("from").value = Math.max(0, a / RATE - pad);
+  $("to").value = Math.min(end, b / RATE + pad, +$("from").value + state.max_seconds);
+  $("clip").hidden = false; draw();
+}
+function draw() {
+  const a = +$("from").value, b = +$("to").value, c = $("wave"), g = c.getContext("2d"), css = getComputedStyle(document.documentElement);
+  $("fromout").value = a.toFixed(2) + " s"; $("toout").value = b.toFixed(2) + " s";
+  $("length").textContent = (b - a).toFixed(1) + " s selected" + (b - a > state.max_seconds ? `, at most ${state.max_seconds} s are possible` : "");
+  const w = c.width = c.clientWidth * devicePixelRatio, h = c.height = c.clientHeight * devicePixelRatio, step = samples.length / w;
+  let peak = .01; for (const x of samples) peak = Math.max(peak, Math.abs(x));
+  for (let x = 0; x < w; x++) {
+    let m = 0; for (let i = Math.floor(x * step); i < (x + 1) * step && i < samples.length; i++) m = Math.max(m, Math.abs(samples[i]));
+    const t = x * step / RATE, bar = Math.max(1, m / peak * h * .9);
+    g.globalAlpha = t >= a && t <= b ? 1 : .3;
+    g.fillStyle = css.getPropertyValue(t >= a && t <= b ? "--accent" : "--soft"); g.fillRect(x, (h - bar) / 2, 1, bar);
+  }
+}
+const selection = () => samples.subarray(Math.floor($("from").value * RATE), Math.ceil($("to").value * RATE));
+function wav(x) {
+  const v = new DataView(new ArrayBuffer(44 + x.length * 2)), s = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  s(0, "RIFF"); v.setUint32(4, 36 + x.length * 2, true); s(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, RATE, true); v.setUint32(28, RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); s(36, "data"); v.setUint32(40, x.length * 2, true);
+  x.forEach((y, i) => v.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, y)) * 32767), true));
+  return new Blob([v], {type: "audio/wav"});
+}
+$("from").oninput = () => { if (+$("from").value > $("to").value - .5) $("from").value = $("to").value - .5; draw(); };
+$("to").oninput = () => { if (+$("to").value < +$("from").value + .5) $("to").value = +$("from").value + .5; draw(); };
+addEventListener("resize", () => { if (samples && !$("clip").hidden) draw(); });
+$("choose").onclick = () => $("file").click();
+$("file").onchange = () => { if ($("file").files[0]) load($("file").files[0]); $("file").value = ""; };
+$("play").onclick = () => {
+  if (playing) return stop();
+  const x = selection(), b = audio().createBuffer(1, x.length, RATE), n = audio().createBufferSource();
+  b.copyToChannel(x, 0); n.buffer = b; n.connect(audio().destination); audio().resume(); n.start();
+  const done = () => { playing = null; $("play").textContent = "Play selection"; };
+  playing = () => { n.onended = null; n.stop(); done(); }; n.onended = done; $("play").textContent = "Stop";
+};
+if (!navigator.mediaDevices || !window.MediaRecorder) { $("record").hidden = true; $("norecord").hidden = false; }
+$("record").onclick = async () => {
+  if (recorder) return recorder.stop();
+  stop(); show("error");
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}}); }
+  catch (e) { return show("error", "The microphone could not be used. Allow it for this page, or choose a file."); }
+  const parts = [], start = Date.now(); recorder = new MediaRecorder(stream);
+  const tick = () => { const s = (Date.now() - start) / 1000; $("record").textContent = `Stop recording (${s.toFixed(0)} s)`; if (s >= state.max_seconds && recorder) recorder.stop(); };
+  const timer = setInterval(tick, 250);
+  recorder.ondataavailable = e => parts.push(e.data);
+  recorder.onstop = () => { clearInterval(timer); stream.getTracks().forEach(t => t.stop()); const type = recorder.mimeType; recorder = null; $("record").textContent = "Record again"; load(new Blob(parts, {type})); };
+  recorder.start(); tick();
+};
+
+// ---- making, trying and keeping
+$("form").onsubmit = async e => {
+  e.preventDefault(); show("error"); show("kept"); stop();
+  if (recorder) return show("error", "Stop the recording first.");
+  if (!samples) return show("error", "Choose or record a clip.");
+  if ($("to").value - $("from").value > state.max_seconds) return show("error", `Select at most ${state.max_seconds} seconds.`);
+  const f = new FormData();
+  for (const k of ["name", "language", "transcript"]) f.append(k, $(k).value);
+  f.append("consent", $("consent").checked ? "yes" : "no"); f.append("audio", wav(selection()), "clip.wav");
+  $("go").disabled = true;
+  try { await api("make", f); waiting = true; $("result").hidden = true; shownDraft = null; await refresh(); }
+  catch (err) { show("error", err.message); $("go").disabled = false; }
+};
+function speaker(button, body, errorId) {
+  return async () => {
+    if (playing) { const mine = playing.button === button; stop(); if (mine) return; }
+    show(errorId); const label = button.textContent; button.disabled = true;
+    try {
+      const url = URL.createObjectURL(await api("speak", body())), a = new Audio(url);
+      const done = () => { playing = null; button.textContent = label; URL.revokeObjectURL(url); };
+      playing = () => { a.pause(); done(); }; playing.button = button; a.onended = done; button.textContent = "Stop"; await a.play();
+    } catch (err) { stop(); show(errorId, err.message); }
+    button.disabled = false;
+  };
+}
+$("try").onclick = speaker($("try"), () => ({text: $("say").value}), "resulterror");
+$("keep").onclick = async () => {
+  show("resulterror"); stop(); $("keep").disabled = true;
+  try {
+    const {kept} = await api("keep", {});
+    samples = null; $("clip").hidden = true; $("record").textContent = "Record"; $("name").value = $("transcript").value = ""; $("consent").checked = false;
+    await refresh();
+    show("kept", `Saved “${kept}”. Within a minute you can choose it under Settings → Voice assistants.`);
+    $("own").scrollIntoView({behavior: "smooth"});
+  } catch (err) { show("resulterror", err.message); }
+  $("keep").disabled = false;
+};
+$("discard").onclick = async () => { stop(); try { await api("delete", {}); await refresh(); } catch (err) { show("resulterror", err.message); } };
+
+function row(v) {
+  const li = document.createElement("li"), text = document.createElement("span"), play = document.createElement("button");
+  text.textContent = v.description + (v.name === state.default ? ", default" : "");
+  play.textContent = "Play"; play.setAttribute("aria-label", "Play " + v.name);
+  play.onclick = speaker(play, () => ({voice: v.name, text: state.samples[v.language]}), "listerror");
+  li.append(text, play);
+  if (v.own) {
+    const del = document.createElement("button"); del.textContent = "Delete"; del.setAttribute("aria-label", "Delete " + v.name);
+    let sure = false;
+    del.onclick = async () => {
+      if (!sure) { sure = true; del.className = "bad"; del.textContent = "Delete for good?"; setTimeout(() => { sure = false; del.className = ""; del.textContent = "Delete"; }, 4000); return; }
+      stop(); show("listerror"); show("kept");
+      try { await api("delete", {voice: v.name}); await refresh(); } catch (err) { show("listerror", err.message); }
+    };
+    li.append(del);
+  }
+  return li;
+}
+let listed = "";
+async function refresh() {
+  clearTimeout(polling);
+  try { state = await api("state"); } catch (err) { show("problem", err.message); polling = setTimeout(refresh, 5000); return; }
+  show("problem", state.problem || (state.ready ? "" : "The model is loading. The first start downloads it, which can take a few minutes."));
+  $("make").hidden = $("own").hidden = !state.ready;
+  if (!state.ready) { polling = setTimeout(refresh, 3000); return; }
+  if (!$("language").options.length) {
+    for (const [code, name] of Object.entries(state.languages)) $("language").add(new Option(name, code));
+    const mine = navigator.language.slice(0, 2); if (state.languages[mine]) $("language").value = mine;
+  }
+  const now = JSON.stringify([state.voices, state.default]);
+  if (now !== listed) { listed = now; $("list").replaceChildren(...[...state.voices].sort((a, b) => b.own - a.own || (b.name === state.default) - (a.name === state.default) ||
+    state.languages[a.language].localeCompare(state.languages[b.language]) || a.name.localeCompare(b.name)).map(row)); }
+  const job = state.job, busy = job.state === "making" || job.state === "downloading";
+  $("download").hidden = !state.download; $("go").disabled = busy;
+  $("busy").textContent = job.state === "downloading" ? "Downloading the voice encoder…" : busy ? "Making the voice…" : "";
+  if (job.state === "failed" && waiting) show("error", job.error[0].toUpperCase() + job.error.slice(1) + ".");
+  if (!busy) waiting = false;
+  $("result").hidden = job.state !== "done";
+  if (job.state === "done" && shownDraft !== job.name) {
+    shownDraft = job.name; $("made").textContent = `“${job.name}” is ready`; $("say").value = state.samples[job.language];
+    $("notes").replaceChildren(...job.warnings.map(w => { const li = document.createElement("li"); li.textContent = NOTES[w] || w; return li; }));
+    $("noticed").hidden = !job.warnings.length; show("resulterror"); $("made").focus(); $("result").scrollIntoView({behavior: "smooth", block: "center"});
+  }
+  if (job.state !== "done") shownDraft = null;
+  if (busy) polling = setTimeout(refresh, 700);
+}
+refresh();
+</script>
+</body>
+</html>

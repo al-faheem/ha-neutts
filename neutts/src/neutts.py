@@ -6,6 +6,7 @@ import threading
 import numpy as np
 
 RATE = 24000
+WARNINGS = ("short", "long", "edge_noise", "timing", "transcript", "noisy", "phone", "echo")  # NEUTTS_VOICE_WARN_* bits
 CALLBACK = C.CFUNCTYPE(C.c_int, C.POINTER(C.c_float), C.c_size_t, C.c_void_p)
 
 
@@ -22,6 +23,9 @@ class NeuTTS:
         lib.neutts_options_default.restype = Options
         lib.neutts_model_open.argtypes = [C.c_char_p, C.c_char_p, C.POINTER(Options), C.POINTER(P)]
         lib.neutts_voice_open.argtypes = [P, C.c_char_p, C.c_char_p, C.c_char_p, C.POINTER(P)]
+        lib.neutts_voice_close.argtypes, lib.neutts_voice_close.restype = [P], None
+        lib.neutts_voice_create_ex.argtypes = [P, C.c_char_p, C.POINTER(C.c_float), C.c_size_t, C.c_int, C.c_char_p,
+                                               C.c_char_p, C.c_char_p, C.POINTER(C.c_uint32)]
         lib.neutts_synthesize_stream.argtypes = [P, P, C.c_char_p, C.c_char_p, C.c_uint64, CALLBACK, P, P]
         options = lib.neutts_options_default()
         options.n_threads, options.telemetry = threads, 0
@@ -33,9 +37,33 @@ class NeuTTS:
 
     def add_voice(self, name: str, file: str, transcript: str, language: str) -> None:
         handle = C.c_void_p()
-        self._check(self.lib.neutts_voice_open(self.model, file.encode(), transcript.encode(), language.encode(),
-                                               C.byref(handle)))
-        self.voices[name] = handle
+        with self.lock:
+            self._check(self.lib.neutts_voice_open(self.model, file.encode(), transcript.encode(), language.encode(),
+                                                   C.byref(handle)))
+            self._close(name)
+            self.voices[name] = handle
+
+    def remove_voice(self, name: str) -> None:
+        with self.lock:
+            self._close(name)
+
+    def rename_voice(self, old: str, new: str) -> None:
+        with self.lock:
+            self._close(new)
+            self.voices[new] = self.voices.pop(old)
+
+    def _close(self, name: str) -> None:
+        if (handle := self.voices.pop(name, None)) is not None:
+            self.lib.neutts_voice_close(handle)
+
+    def create_voice(self, encoder: str, audio, rate: int, transcript: str, language: str, file: str) -> list[str]:
+        """Writes the voice file for a recording (mono float32). Returns what the engine noticed about the recording."""
+        audio, bits = np.ascontiguousarray(audio, np.float32), C.c_uint32()
+        with self.lock:
+            self._check(self.lib.neutts_voice_create_ex(
+                self.model, encoder.encode(), audio.ctypes.data_as(C.POINTER(C.c_float)), len(audio), rate,
+                transcript.encode(), language.encode(), file.encode(), C.byref(bits)))
+        return [w for i, w in enumerate(WARNINGS) if bits.value >> i & 1]
 
     def _check(self, status):
         if status:
@@ -53,6 +81,8 @@ class NeuTTS:
                 return 0
 
         with self.lock:
+            if voice not in self.voices:
+                raise RuntimeError("this voice was deleted")
             self._check(self.lib.neutts_synthesize_stream(self.model, self.voices[voice], text.encode(), language.encode(),
                                                           seed, CALLBACK(callback), None, None))
         if failed:

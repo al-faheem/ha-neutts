@@ -10,7 +10,7 @@ This add-on wraps [NeuTTS Mini 1](https://huggingface.co/neuphonic/neutts-mini-1
 - **Fast:** on an Intel N100, speech starts after about 0.2 seconds.
 - **Streaming:** long answers start playing while the rest is still being written.
 - **Reads text as written:** numbers, dates, times, prices and temperatures.
-- **Your own voices:** add voices cloned with NeuTTS.
+- **Your own voices:** copy a voice from a recording of a few seconds, on a page inside Home Assistant.
 
 Languages: English, German, Spanish, French, Italian, Portuguese, Korean, Chinese and Japanese.
 

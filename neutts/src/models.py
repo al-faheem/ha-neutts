@@ -14,6 +14,8 @@ MODEL = {
     "neutts-backbone-q8_0.gguf": "03385d49ed39ff33cb560cb996b4d687c2bd504d9f9cc4bc1e829ee6deb7c119",
     "neutts-decoder-q8_0.gguf": "3d08dd4dc9ba827b15aa14dc6e3f84bf5fee78d72f4e70ceb204090025bdc72d",
 }
+ENCODER = "neutts-voice-encoder-q8_0.gguf"  # only for making a voice
+ENCODER_SHA256 = "716fae94ff76eabd4dca162e6b07f37f4c8b020478bf67ee84dc0b7f9a7a4f08"
 JAPANESE = {
     "japanese/COPYING": "f4eca42ebd930e2c6e57fca58319d989bebcd1510cb7714b149c50f5425135ea",
     "japanese/char.bin": "888ee94c5a8a7a26d24ab3f1b7155441351954fd51ea06b4a2f78bd742492b2f",
@@ -53,6 +55,26 @@ def fetch(name: str, sha256: str, target: str, token: str) -> None:
         os.remove(part)
         raise OSError(f"{name}: the download is damaged")
     os.replace(part, target)  # so a file that exists is complete
+
+
+def find_encoder(folder: str, own_folder: str) -> str | None:
+    return next((p for d in (own_folder, folder) if os.path.exists(p := os.path.join(d, ENCODER))), None)
+
+
+def get_encoder(folder: str, own_folder: str, token: str) -> str:
+    """The voice encoder's file, downloaded the first time a voice is made. One attempt: somebody is waiting for it."""
+    if path := find_encoder(folder, own_folder):
+        return path
+    if not token:
+        raise NeedsUser("making voices needs one more file from Hugging Face: put your token in the hf_token option and "
+                        "restart the add-on")
+    log.info("downloading %s", ENCODER)
+    path = os.path.join(folder, ENCODER)
+    try:
+        fetch(ENCODER, ENCODER_SHA256, path, token)
+    except OSError as err:
+        raise NeedsUser(f"the download from Hugging Face failed ({err}); try again") from None
+    return path
 
 
 def get(folder: str, own_folder: str, token: str, japanese: bool) -> str:

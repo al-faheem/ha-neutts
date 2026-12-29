@@ -16,7 +16,7 @@ Restart the add-on after changing an option.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `hf_token` | empty | Your Hugging Face token. It is sent only to Hugging Face, and only while files are missing, so you can clear it after the download. |
+| `hf_token` | empty | Your Hugging Face token. It is sent only to Hugging Face, and only while files are missing, so you can clear it after the download. The first voice you make needs it once more. |
 | `default_voice` | `amelia` | Used when a request names neither a voice nor a language. Voice assistants always use the voice you pick in their settings. |
 | `british_english` | `false` | English voices read numbers, dates and times the British way. The accent does not change. |
 | `japanese` | `false` | Adds the Japanese voices. They need a dictionary, another 107 MB to download. |
@@ -40,25 +40,35 @@ Restart the add-on after changing an option.
 
 ## Your own voices
 
-NeuTTS can copy a voice from a clean recording of 5 to 8 seconds. Making the voice file happens outside this add-on, with [NeuTTS's own tools](https://github.com/neuphonic/neutts/tree/main/runtime). Only copy a voice if its owner agrees.
+NeuTTS can copy a voice from a short recording, on the CPU. Only copy your own voice, or one whose owner agrees.
 
-1. Open the add-on's config folder: `addon_configs/…_neutts`, for example through the Samba add-on.
-2. Create a folder `voices` in it and put your voice file there, for example `anna.mtv`.
-3. Next to it, create `voices.json` with each voice's language and exactly what is said in its recording:
+1. Start the add-on and select **Open web UI**.
+2. Choose an audio file or record one. 5 to 8 seconds of one person sound best, without music, echo or background noise. The copy also takes over the pace and mood of the recording.
+3. Move **Start** and **End** so that only whole words are selected, and write exactly what is said in between.
+4. Enter a name and the language, then select **Make voice**. The first time, this downloads another 49 MB with your token.
+5. Try the voice with a few sentences, then keep or discard it.
 
-   ```json
-   {
-     "anna": {"language": "en", "transcript": "Every word that is said in the recording."}
-   }
-   ```
+Home Assistant finds a new voice within a minute, and you can choose it in your voice assistant. Older versions of Home Assistant only see it after you reload the NeuTTS entry under **Settings → Devices & services → Wyoming Protocol**.
 
-4. Restart the add-on, then reload the NeuTTS entry under **Settings → Devices & services → Wyoming Protocol**.
+Recording in the browser only works when Home Assistant is opened over HTTPS. Making a voice takes several seconds on an Intel N100, and the add-on cannot speak during that time.
 
-The language is one of `en`, `de`, `es`, `fr`, `it`, `pt`, `ko`, `zh` or `ja`. A voice with the name of a stock voice replaces it.
+If you delete a voice that an assistant still uses, choose another one for that assistant.
+
+### Where they are stored
+
+Your voices are in the folder `voices` in the add-on's config folder (`addon_configs/…_neutts`), so they are part of its backups. Each voice is a file such as `anna.mtv` and an entry in `voices.json`:
+
+```json
+{
+  "anna": {"language": "en", "transcript": "Every word that is said in the recording."}
+}
+```
+
+You can also add voice files made with [NeuTTS's own tools](https://github.com/neuphonic/neutts/tree/main/runtime) there by hand, and restart the add-on. The language is one of `en`, `de`, `es`, `fr`, `it`, `pt`, `ko`, `zh` or `ja`. A voice added by hand with the name of a stock voice replaces it.
 
 ## Installing the model by hand
 
-Instead of using a token, you can put `neutts-backbone-q8_0.gguf` and `neutts-decoder-q8_0.gguf` from the [model's page](https://huggingface.co/neuphonic/neutts-mini-1) in a folder `models` in the add-on's config folder. Japanese also needs the page's `japanese` folder there.
+Instead of using a token, you can put `neutts-backbone-q8_0.gguf` and `neutts-decoder-q8_0.gguf` from the [model's page](https://huggingface.co/neuphonic/neutts-mini-1) in a folder `models` in the add-on's config folder. Japanese also needs the page's `japanese` folder there. Making voices also needs `neutts-voice-encoder-q8_0.gguf`.
 
 ## Using it from another machine
 

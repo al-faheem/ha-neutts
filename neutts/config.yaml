@@ -1,8 +1,8 @@
 name: "NeuTTS"
-version: "0.4.0"
+version: "0.5.0"
 slug: "neutts"
 url: "https://github.com/al-faheem/ha-neutts"
-description: "Wyoming text-to-speech on the CPU with Neuphonic's NeuTTS Mini 1: 9 languages, 22 voices, streaming"
+description: "Wyoming text-to-speech on the CPU with Neuphonic's NeuTTS Mini 1: 9 languages, 22 voices, voice cloning, streaming"
 arch:
   - amd64
   - aarch64
@@ -11,12 +11,14 @@ boot: auto
 startup: application
 discovery:
   - wyoming
+ingress: true
+panel_icon: mdi:account-voice
 ports:
   10221/tcp: null
 ports_description:
   10221/tcp: "Wyoming (Home Assistant connects internally; only needed for other machines)"
 map:
-  - addon_config:ro
+  - addon_config:rw
 # the model is downloaded again when needed
 backup_exclude:
   - "*/models/*"
