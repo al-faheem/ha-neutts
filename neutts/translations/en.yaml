@@ -19,4 +19,4 @@ configuration:
     description: Evens out the loudness of the voices, in dB. Lower is quieter; 0 leaves them as they are.
   log_text:
     name: Log spoken text
-    description: Write what is said to the add-on log. Useful while testing.
+    description: Write what is said to the app log. Useful while testing.
